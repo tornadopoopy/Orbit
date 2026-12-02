@@ -228,13 +228,15 @@ function authView(m='in'){const i=m=='in';
  ${i?'':'<label>Username<input id=u required minlength=3 maxlength=20 pattern="[A-Za-z0-9_.]+" title="Letters, numbers, _ and . only"></label>'}
  <label>Email<input id=e type=email required></label><label>Password<input id=p type=password required minlength=6></label><div id=err></div>
  <button class=btn>${i?'Log in':'Sign up'}</button><small style="margin-top:10px">${i?`Need an account? <a onclick="authView('up')">Register</a>`:`Already have one? <a onclick="authView()">Log in</a>`}</small></form></div>`}
-async function doAuth(e,m){e.preventDefault();const em=$('#e').value,pw=$('#p').value,r=m=='up'?await sb.auth.signUp({email:em,password:pw,options:{data:{username:$('#u').value}}}):await sb.auth.signInWithPassword({email:em,password:pw});
+async function doAuth(e,m){e.preventDefault();const em=$('#e').value,pw=$('#p').value;
+ if(m=='up'){const n=$('#u').value.trim();if(!/^[A-Za-z0-9_.]{3,20}$/.test(n)){$('#err').textContent='Usernames are 3-20 letters, numbers, _ or .';return false}const a=await sb.rpc('username_available',{n});if(a.data===false){$('#err').textContent='That username is taken.';return false}}
+ const r=m=='up'?await sb.auth.signUp({email:em,password:pw,options:{data:{username:$('#u').value.trim()}}}):await sb.auth.signInWithPassword({email:em,password:pw});
  if(r.error)$('#err').textContent=r.error.message;else if(!r.data.session)$('#err').textContent='Check your email to confirm your account, then log in.';return false}
 sb.auth.onAuthStateChange((ev,s)=>{if(s){S.email=s.user.email;if(S.uid!=s.user.id){S.uid=s.user.id;setTimeout(boot)}}else{S.uid=null;S.me=null;authView()}});
 
 async function boot(){let r;for(let i=0;i<5&&!r;i++){r=(await sb.from('profiles').select('*').eq('id',S.uid).maybeSingle()).data;if(!r)await new Promise(z=>setTimeout(z,400))}
  if(!r)return sb.auth.signOut();S.me=S.P[S.uid]=r;
- const m=await sb.from('members').select('servers(*)').eq('user_id',S.uid);S.servers=(m.data||[]).map(x=>x.servers).filter(Boolean);S.em=(await sb.from('server_emojis').select('*')).data||[];S.stk=(await sb.from('server_stickers').select('*')).data||[];presence();await loadUnread();msgSub();go('home')}
+ const m=await sb.from('members').select('servers(*)').eq('user_id',S.uid);S.servers=(m.data||[]).map(x=>x.servers).filter(Boolean);S.em=(await sb.from('server_emojis').select('*')).data||[];S.stk=(await sb.from('server_stickers').select('*')).data||[];presence();await loadUnread();msgSub();liveSub();go('home')}
 async function prof(ids){const n=[...new Set(ids)].filter(i=>i&&!S.P[i]);if(n.length)((await sb.from('profiles').select('*').in('id',n)).data||[]).forEach(p=>S.P[p.id]=p)}
 
 /* navigation */
@@ -596,6 +598,32 @@ function chStep(d){const l=S.sid=='home'?[...S.dms].filter(c=>c.id==S.cid||!hid(
 addEventListener('keydown',e=>{if(!S.me)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='k'){e.preventDefault();$('#qsi')?closeM():quickSw()}
  else if(e.altKey&&!e.ctrlKey&&(e.key=='ArrowUp'||e.key=='ArrowDown')&&!$('.set,.ov')){e.preventDefault();chStep(e.key=='ArrowDown'?1:-1)}});
+/* live updates: profile, channel, category, server, member, friend and emoji changes show up without a refresh */
+function softRender(){clearTimeout(S.srt);S.srt=setTimeout(()=>{const i=$('#in'),v=i?.value,a=i&&document.activeElement===i,st=i?.selectionStart,en=i?.selectionEnd;render();const j=$('#in');if(j&&v){j.value=v;if(a){j.focus();try{j.setSelectionRange(st,en)}catch(e){}}}},120)}
+async function srvRefresh(){const id=S.sid;if(!id||id=='home')return;const q=t=>sb.from(t).select('*').eq('server_id',id),[c,m,r,x,k]=await Promise.all([q('channels').order('position').order('created_at'),q('members'),q('roles').order('created_at'),q('member_roles'),q('channel_categories')]);if(S.sid!=id||c.error)return;
+ S.cats=k.data||[];S.threads=(c.data||[]).filter(y=>y.kind=='thread');S.chans=(c.data||[]).filter(y=>y.kind!='thread');S.allCh=S.allCh.filter(y=>y.server_id!=id);S.allCh.push(...(c.data||[]));S.mem=(m.data||[]).map(y=>y.user_id);S.roles=r.data||[];S.mr=x.data||[];await prof(S.mem);
+ if(S.cid&&!chOf(S.cid)){const f=S.chans.find(y=>y.kind!='voice');S.cid=null;if(f)return opn(f.id)}softRender()}
+const srvDeb=()=>{clearTimeout(S.sdt);S.sdt=setTimeout(srvRefresh,250)};
+function liveSub(){if(S.lv)sb.removeChannel(S.lv);const ch=S.lv=sb.channel('live-data'),on=(t,f)=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},p=>{try{f(p)}catch(e){console.warn('live',t,e)}});
+ on('profiles',p=>{const n=p.new;if(!n?.id||!(S.P[n.id]||n.id==S.uid))return;S.P[n.id]=Object.assign(S.P[n.id]||{},n);if(n.id==S.uid)S.me=S.P[n.id];softRender()});
+ on('channels',p=>{const n=p.new,o=p.old;
+  if(p.eventType=='DELETE'){const id=o?.id,was=chOf(id);if(!was)return;S.chans=S.chans.filter(y=>y.id!=id);S.threads=S.threads.filter(y=>y.id!=id&&y.parent_id!=id);S.allCh=S.allCh.filter(y=>y.id!=id&&y.parent_id!=id);S.dms=(S.dms||[]).filter(y=>y.id!=id);
+   if(S.cid==id||S.vcv==id){S.cid=null;S.vcv=null;const f=S.chans.find(y=>y.kind!='voice');if(f&&S.sid!='home')return opn(f.id)}return softRender()}
+  if(!n)return;
+  if(p.eventType=='INSERT'){if(!S.allCh.some(y=>y.id==n.id))S.allCh.push(n);if(n.server_id&&n.server_id==S.sid){if(n.kind=='thread'){if(!S.threads.some(y=>y.id==n.id))S.threads.push(n)}else if(!S.chans.some(y=>y.id==n.id))S.chans.push(n);softRender()}
+   else if(!n.server_id&&n.dm_users?.includes(S.uid)&&!(S.dms||[]).some(y=>y.id==n.id)){S.dms=[...(S.dms||[]),n];prof(n.dm_users).then(softRender)}return}
+  [S.allCh,S.chans,S.threads,S.dms||[]].forEach(l=>{const y=l.find(z=>z.id==n.id);y&&Object.assign(y,n)});softRender()});
+ on('channel_categories',p=>{const sid=p.new?.server_id;if(p.eventType=='DELETE'||sid==S.sid)srvDeb()});
+ on('roles',p=>{if(p.eventType=='DELETE'||p.new?.server_id==S.sid)srvDeb()});on('member_roles',p=>{if(p.eventType=='DELETE'||p.new?.server_id==S.sid)srvDeb()});
+ on('servers',p=>{const n=p.new;if(p.eventType=='DELETE'){const id=p.old?.id;if(!S.servers.some(y=>y.id==id))return;S.servers=S.servers.filter(y=>y.id!=id);S.allCh=S.allCh.filter(y=>y.server_id!=id);if(S.sid==id){toast('This server was deleted.');go('home')}else softRender();return}
+  const y=n&&S.servers.find(z=>z.id==n.id);if(y){Object.assign(y,n);softRender()}});
+ on('members',async p=>{const n=p.new,o=p.old;
+  if(p.eventType=='DELETE'){if(o?.user_id==S.uid){const m=await sb.from('members').select('servers(*)').eq('user_id',S.uid),ids=(m.data||[]).map(x=>x.servers?.id);if(S.servers.some(y=>!ids.includes(y.id))){const gone=S.servers.filter(y=>!ids.includes(y.id)).map(y=>y.id);S.servers=S.servers.filter(y=>ids.includes(y.id));if(gone.includes(S.sid)){toast('You are no longer in that server.');return go('home')}softRender()}return}return srvDeb()}
+  if(n?.user_id==S.uid){const m=await sb.from('members').select('servers(*)').eq('user_id',S.uid),l=(m.data||[]).map(x=>x.servers).filter(Boolean);if(l.length!=S.servers.length){S.servers=l;softRender()}return}
+  if(n?.server_id==S.sid)srvDeb()});
+ on('friendships',async()=>{await loadFr();softRender()});
+ on('server_emojis',async()=>{S.em=(await sb.from('server_emojis').select('*')).data||[];softRender()});on('server_stickers',async()=>{S.stk=(await sb.from('server_stickers').select('*')).data||[]});
+ ch.subscribe()}
 /* image cropper (Edit Image): avatar = circle, banner = rectangle, server icon = rounded square */
 const CR={rd:[260,260],sqr:[260,260],rect:[348,120]},tgt=fn=>fn=='sup'?ssave:pset;
 function imgF(k,url,pos,shape,_,fn){const cls=shape=='rd'?'':shape=='sqr'?'sqp':'bnp',a=`'${k}','${shape}','${fn}'`;
@@ -729,7 +757,7 @@ async function joinRoom(room,video,peer){if(S.call)endCall(true);let ls;
 
 /* perfect negotiation: either side may add/remove tracks (camera, screen share) at any time */
 function mkPC(id){const c=S.call,p=new RTCPeerConnection(ICE);c.peers[id]=p;p.q=[];p.polite=S.uid<id;
- c.ls.getTracks().forEach(t=>p.addTrack(t,c.ls));if(c.scr)c.scr.getTracks().forEach(t=>p.addTrack(t,c.scr));
+ c.ls.getTracks().forEach(t=>{const sn=p.addTrack(t,c.ls);if(t.kind=='audio')p.mic=sn});if(S.muted&&p.mic)p.mic.replaceTrack(null).catch(()=>{});if(c.scr)c.scr.getTracks().forEach(t=>p.addTrack(t,c.scr));
  p.onnegotiationneeded=async()=>{try{p.mk=1;await p.setLocalDescription();bc(c.ch,'sig',{to:id,from:S.uid,sdp:p.localDescription})}catch(e){}finally{p.mk=0}};
  p.onicecandidate=e=>e.candidate&&bc(c.ch,'sig',{to:id,from:S.uid,ice:e.candidate});
  p.ontrack=e=>{const st=e.streams[0];if(!st)return;const l=c.rs[id]=c.rs[id]||[];if(!l.includes(st))l.push(st);st.onremovetrack=()=>callUI();callUI()};
@@ -782,7 +810,7 @@ function callUI(){const c=S.call;if(!c)return;vccUpd();let el=S.cpEl;
   if(!d){d=document.createElement('div');d.dataset.k=t.key;d.innerHTML='<div class=ah></div><video autoplay playsinline></video><i class=live></i><span></span>';t.scr?tl.prepend(d):tl.append(d)}
   d.className='tile'+(t.scr?' scr':'')+(t.vid||t.scr?' vid':'')+(d.classList.contains('spk')?' spk':'');d.dataset.u=t.u;if(t.sid)d.dataset.s=t.sid;else delete d.dataset.s;
   d.style.setProperty('--tc',t.scr?'#000':gcol(S.P[t.u]?.color));const v=d.querySelector('video');if(!v._f){v._f=1;['loadedmetadata','resize','playing'].forEach(ev=>v.addEventListener(ev,()=>fitVid(v)))}fitVid(v);if(v.srcObject!==(t.stream||null)){v.srcObject=t.stream||null;v.play?.().catch(()=>{})}
-  v.muted=!!t.me||!!S.deaf;v.style.display=(t.vid||t.scr)?'block':'none';
+  v.muted=!!t.me||!!S.deaf||(!t.scr&&!!t.mu);v.style.display=(t.vid||t.scr)?'block':'none';
   const ah=d.querySelector('.ah'),ak=t.scr?'':S.P[t.u]?.avatar_url+'|'+dn(S.P[t.u]);if(ah.dataset.k!==ak){ah.dataset.k=ak;ah.innerHTML=t.scr?'':av(S.P[t.u],100)}
   const lv=d.querySelector('.live');lv.style.display=t.scr?'flex':'none';if(t.scr)lv.innerHTML=`<b>${t.info?.h?t.info.h+'P ':''}${t.info?.fps?t.info.fps+'FPS':''}</b><em>LIVE</em>`;
   d.querySelector('span').innerHTML=`${t.scr?ic('scr',16):''}${esc(t.label)}${t.mu?ic('mic',14,1):''}${t.ghost?' <small style="font-weight:400;opacity:.8">ringing…</small>':''}`});
@@ -838,7 +866,7 @@ const ic=(k,s=20,off=0)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fi
 /* mute / deafen */
 function togMute(){S.muted=!S.muted;if(!S.muted&&S.deaf)S.deaf=false;applyAudio();render()}
 function togDeaf(){S.deaf=!S.deaf;if(S.deaf){S.pm=S.muted;S.muted=true}else S.muted=!!S.pm;applyAudio();render()}
-function applyAudio(){const c=S.call;if(!c)return;c.ls.getAudioTracks().forEach(t=>t.enabled=!S.muted);callTrack();callUI()}
+function applyAudio(){const c=S.call;if(!c)return;const mt=c.ls.getAudioTracks();mt.forEach(t=>t.enabled=!S.muted);Object.values(c.peers).forEach(p=>{if(p.mic)p.mic.replaceTrack(S.muted?null:mt[0]||null).catch(()=>{})});callTrack();callUI()}
 
 /* groups, replies, side panels */
 const isGrp=c=>c.dm_users.length>2,gname=c=>c.name||c.dm_users.filter(i=>i!=S.uid).map(i=>dn(S.P[i])).join(', '),gav=c=>`<div class=av style="background:var(--acc);width:28px;height:28px;font-size:13px">${c.dm_users.length}</div>`;
