@@ -13,3 +13,14 @@
 .orb-badges{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}.orb-badge{display:inline-flex;align-items:center;gap:5px;border:1px solid color-mix(in srgb,var(--badge-color),transparent 65%);border-radius:14px;background:color-mix(in srgb,var(--badge-color),transparent 89%);color:var(--tx);font-size:11px;padding:3px 8px;font-weight:600}.orb-badge-icon{color:var(--badge-color);font-size:13px}.orb-copy{border:none;background:transparent;color:var(--mut);font-size:12px;cursor:pointer;margin-left:7px}.orb-copy:hover{color:var(--tx)}
 #msgs.orb-media .msg:has(.gif){padding:12px;border-radius:8px;margin-bottom:5px}#msgs.orb-media .gif{max-width:min(100%,590px);max-height:410px;border-radius:8px}
 @media(max-width:520px){.orb-header{padding:18px 18px 8px}.orb-body{padding:8px 18px}.orb-footer{padding:12px 18px}.orb-category-action{padding:0 18px 10px}.orb-channel-modal{max-height:97vh}.orb-type-info small{font-size:12px}.orb-type{gap:10px}}
+
+/* Compact badge tray, with individual hover/focus tooltips. */
+.orb-badges{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;width:fit-content;max-width:100%;padding:4px 6px;background:color-mix(in srgb,var(--tx) 8%,transparent);border-radius:7px;margin:7px 0 9px}
+.orb-badge{position:relative;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:3px;background:none;color:var(--badge-color);cursor:default;outline-offset:3px}
+.orb-badge svg{display:block;filter:drop-shadow(0 1px 1px #0003)}
+.orb-badge:hover,.orb-badge:focus-visible{filter:brightness(1.15);z-index:5}
+.orb-badge::after{content:attr(data-tooltip);position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);background:#111214;color:#fff;padding:6px 9px;border-radius:5px;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 3px 10px #0005;opacity:0;visibility:hidden;pointer-events:none;z-index:20}
+.orb-badge::before{content:'';position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:#111214;opacity:0;visibility:hidden;pointer-events:none}
+.orb-badge:hover::after,.orb-badge:hover::before,.orb-badge:focus-visible::after,.orb-badge:focus-visible::before{opacity:1;visibility:visible}
+
+.orb-stage{flex:1;overflow:auto;padding:28px;display:flex;flex-direction:column;gap:18px}.orb-stage h2{font-size:18px}.orb-stage-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}.orb-stage-person{display:flex;flex-direction:column;align-items:center;gap:7px;padding:18px 8px;border-radius:10px;background:var(--bg2);text-align:center;overflow-wrap:anywhere}.orb-stage-person .btn{font-size:12px;padding:6px 8px}.orb-stage-controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding:14px;background:var(--bg2);border-radius:10px}

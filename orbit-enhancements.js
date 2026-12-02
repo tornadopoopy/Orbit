@@ -29,7 +29,9 @@ function badgeH(u){
  if(u.created_at&&Date.parse(u.created_at)<Date.parse('2026-12-03T00:00:00Z'))earned.push({icon:'✧',label:'Early Member',description:'Joined Orbit in its early days',color:'#e5bdff'});
  if(S.servers.some(x=>x.owner_id==u.id))earned.push({icon:'♛',label:'Server Owner',description:'Owns an Orbit server you belong to',color:'#ffd477'});
  for(const k of (S.badgeMap[u.id]||[]))if(ORBIT_BADGES[k])earned.push(ORBIT_BADGES[k]);
- return '<div class="orb-badges" aria-label="Profile badges">'+earned.map(b=>'<span class="orb-badge" style="--badge-color:'+b.color+'" title="'+esc(b.label+': '+b.description)+'" aria-label="'+esc(b.label)+'"><span class="orb-badge-icon">'+b.icon+'</span><span>'+esc(b.label)+'</span></span>').join('')+'</div>';
+ const paths={'Orbit Member':'M12 2c4 3 6 8 5 13H7C6 10 8 5 12 2z M7 12l-4 5 4-1 M17 12l4 5-4-1 M10 17h4l-2 5z','Early Member':'M12 2l10 10-10 10L2 12z','Server Owner':'M2 5l5 5 5-7 5 7 5-5-3 14H5z','Verified':'M12 2l3 3 4 1 1 4 2 2-2 3-1 4-4 1-3 2-3-2-4-1-1-4-2-3 2-2 1-4 4-1z','Orbit Staff':'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z','Bug Hunter':'M8 6l-2-3 2-1 3 4h2l3-4 2 1-2 3 3 4h3v2h-3v3h3v2h-4a6 6 0 0 1-12 0H2v-2h3v-3H2v-2h3z','Contributor':'M12 2l3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1z','Event Host':'M3 4h18v17H3z M7 2v5 M17 2v5'};
+ const item=b=>'<span class="orb-badge" tabindex="0" style="--badge-color:'+b.color+'" data-tooltip="'+esc(b.label)+'" aria-label="'+esc(b.label)+'"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="'+paths[b.label]+'"/>'+(b.label==='Verified'?'<path d="m7 12 3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>':'')+'</svg></span>';
+ return '<div class="orb-badges" aria-label="Profile badges">'+earned.map(item).join('')+'</div>';
 }
 function copyOrbUser(n){
  if(!navigator.clipboard?.writeText){toast('Clipboard is unavailable here');return}
@@ -56,7 +58,7 @@ function chModal(cid,kind){
  }
  const selected=ORBIT_CHANNEL_TYPES.some(t=>t.id===kind)?kind:'text';
  const rows=ORBIT_CHANNEL_TYPES.map(t=>{
-  const blocked=(t.id==='stage'||(!com&&(t.id==='forum'||t.id==='announcement')));
+  const blocked=((!com&&(t.id==='forum'||t.id==='announcement')));
   const reason=t.id==='stage'?'Stage is not supported yet':'Enable Community in Server Settings first';
   return '<label class="orb-type '+(t.id===selected?'active ':'')+(blocked?'disabled':'')+'" title="'+(blocked?reason:esc(t.desc))+'"><input type=radio name=orbit_type value="'+t.id+'" '+(selected===t.id?'checked ':'')+(blocked?'disabled ':'')+'onchange="chKd(this.value)"><span class=orb-type-icon>'+t.icon+'</span><span class=orb-type-info><strong>'+t.name+'</strong><small>'+t.desc+(blocked?' · '+reason:'')+'</small></span></label>';
  }).join('');
@@ -89,3 +91,65 @@ function orbChannelInput(){
  hint.textContent=dup?'A channel with this name already exists in this category.':name?'Channel will be created as '+name:'Enter a name to create this channel.';
  hint.classList.toggle('error',dup);
 }
+
+KIND.stage=['Stage channel','Host live audio discussions with speakers and an audience.'];
+KICON.stage='stage';
+PA.stage='M12 2a10 10 0 0 0-7 17l2-2a7 7 0 1 1 10 0l2 2A10 10 0 0 0 12 2zm0 5a5 5 0 0 0-3 9l2-2a2 2 0 1 1 2 0l2 2a5 5 0 0 0-3-9zm-1 10h2v5h-2z';
+const oldJoinVC=joinVC,oldVCMain=vcMain,oldEndCall=endCall,oldAudio=applyAudio,oldCallUI=callUI,oldCam=togCam,oldScr=togScr,oldSound=sbPlay,oldReceiveSound=onSnd;
+function stageSpeaker(c,id=S.uid){return !!c?.stageRows?.find(x=>x.user_id===id)?.speaker}
+async function stageRefresh(c){
+ if(S.call!==c||c.stageBusy)return;
+ c.stageBusy=true;
+ try{
+ const r=await sb.from('stage_members').select('user_id,speaker,requested').eq('channel_id',c.room);
+ if(S.call!==c)return;
+ c.stageRows=r.error?[]:r.data||[];
+ if(!stageSpeaker(c)){S.muted=true;oldAudio()}
+ stageDraw(c);callUI();
+ }finally{c.stageBusy=false}
+}
+async function stageAction(action,target=S.uid){
+ const c=S.call;if(!c?.stage)return;
+ const r=await sb.rpc('stage_action',{room:c.room,target,action});
+ if(r.error)return toast(r.error.message);
+ await stageRefresh(c);
+}
+joinVC=async function(id){
+ if(chOf(id)?.kind!=='stage')return oldJoinVC(id);
+ if(S.call)endCall(true);
+ const r=await sb.rpc('stage_action',{room:id,target:S.uid,action:'join'});
+ if(r.error)return toast(r.error.message);
+ S.muted=true;
+ await oldJoinVC(id);
+ const c=S.call;
+ if(!c||c.room!==id){await sb.rpc('stage_action',{room:id,target:S.uid,action:'leave'});return}
+ c.stage=true;c.stageRows=[];c.stageTimer=setInterval(()=>stageRefresh(c),2000);
+ await stageRefresh(c);rr();
+};
+endCall=function(q){const c=S.call;if(c?.stage){clearInterval(c.stageTimer);sb.rpc('stage_action',{room:c.room,target:S.uid,action:'leave'}).then(()=>{});}return oldEndCall(q)};
+applyAudio=function(){if(S.call?.stage&&!stageSpeaker(S.call))S.muted=true;return oldAudio()};
+togCam=function(){if(S.call?.stage)return toast('Stage channels are audio only');return oldCam()};
+togScr=function(){if(S.call?.stage)return toast('Stage channels are audio only');return oldScr()};
+sbPlay=function(i){if(S.call?.stage)return;return oldSound(i)};
+onSnd=function(p){if(S.call?.stage)return;return oldReceiveSound(p)};
+vcMain=function(){
+ const ch=chOf(S.vcv);if(ch?.kind!=='stage')return oldVCMain();
+ const head='<div class=hd>'+kIc(ch)+' '+esc(ch.name)+'</div>';
+ if(S.call?.room!==ch.id)return head+'<div class=vcjoin><h2>'+esc(ch.name)+'</h2><p class=mut>Join the stage to listen or request to speak.</p><button class=btn onclick="joinVC(\''+ch.id+'\')">Join Stage</button></div>';
+ return head+'<div class=orb-stage id=orb-stage></div>';
+};
+function stageDraw(c){
+ const el=$('#orb-stage');if(!el||S.vcv!==c.room)return;
+ const ids=[...new Set([S.uid,...Object.keys(c.ch.presenceState())])],rows=ids.map(id=>c.stageRows?.find(x=>x.user_id===id)||{user_id:id}),me=rows.find(x=>x.user_id===S.uid),mod=S.sid===c.vsid&&can('manage_channels');
+ const card=x=>'<div class=orb-stage-person>'+av(S.P[x.user_id],48)+'<b>'+esc(dn(S.P[x.user_id])||'Member')+'</b><small class=mut>'+(x.speaker?'Speaker':x.requested?'✋ Wants to speak':'Audience')+'</small>'+(mod&&x.user_id!==S.uid?'<button class="btn ghost" onclick="stageAction(\''+(x.speaker?'demote':'promote')+'\',\''+x.user_id+'\')">'+(x.speaker?'Move to audience':'Invite to speak')+'</button>':'')+'</div>';
+ el.innerHTML='<h2>Speakers</h2><div class=orb-stage-grid>'+ (rows.filter(x=>x.speaker).map(card).join('')||'<p class=mut>No speakers yet</p>')+'</div><h2>Audience — '+rows.filter(x=>!x.speaker).length+'</h2><div class=orb-stage-grid>'+rows.filter(x=>!x.speaker).map(card).join('')+'</div><div class=orb-stage-controls>'+(me?.speaker?'<button class=btn onclick="togMute()">'+(S.muted?'Unmute':'Mute')+'</button><button class="btn ghost" onclick="stageAction(\'audience\')">Move to audience</button>':'<button class=btn onclick="stageAction(\''+(me?.requested?'cancel':'request')+'\')">'+(me?.requested?'Cancel request':'✋ Request to speak')+'</button>')+'<button class="btn red" onclick="endCall()">Leave Stage</button></div>';
+};
+callUI=function(){
+ oldCallUI();
+ const c=S.call;if(!c?.stage)return;
+ // Keep the existing audio elements attached, but silence all non-speakers on the receiving side.
+ const el=S.cpEl;if(el){el.style.display='none';if(!el.isConnected)document.body.append(el);el.querySelectorAll('.tile video').forEach(v=>{const id=v.closest('.tile')?.dataset.u;v.muted=id===S.uid||S.deaf||!stageSpeaker(c,id)||!!c.ch.presenceState()[id]?.at(-1)?.mu})}
+ stageDraw(c);
+};
+const stageOriginalJoinRoom=joinRoom;
+joinRoom=async function(...args){if(S.cpEl)S.cpEl.style.display='';return stageOriginalJoinRoom(...args)};
