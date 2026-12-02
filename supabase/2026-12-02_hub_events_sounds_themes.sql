@@ -1,0 +1,8 @@
+-- Orbit: verified servers, Hub/Events/Members tabs, events + RSVPs, soundboard, profile themes. Applied to the live project.
+alter table public.servers add column if not exists verified boolean not null default false, add column if not exists show_hub boolean not null default true, add column if not exists show_events boolean not null default true, add column if not exists show_members boolean not null default true;
+-- `verified` can only be changed from the SQL editor / service role (auth.uid() is null there), never by a client.
+create table if not exists public.server_events(id uuid primary key default gen_random_uuid(), server_id uuid not null references public.servers(id) on delete cascade, name text not null check (char_length(name) between 1 and 100), description text not null default '', location text not null default '', starts_at timestamptz not null, created_by uuid default auth.uid(), created_at timestamptz not null default now());
+create table if not exists public.event_rsvps(event_id uuid not null references public.server_events(id) on delete cascade, user_id uuid not null default auth.uid(), primary key (event_id, user_id));
+create table if not exists public.server_sounds(id uuid primary key default gen_random_uuid(), server_id uuid not null references public.servers(id) on delete cascade, name text not null check (char_length(name) between 2 and 32), url text not null, created_by uuid default auth.uid(), created_at timestamptz not null default now());
+alter table public.profiles add column if not exists theme_a text, add column if not exists theme_b text;
+-- (RLS policies: members can read; manage_server creates/deletes events; manage_emojis manages sounds; users manage their own RSVPs)
