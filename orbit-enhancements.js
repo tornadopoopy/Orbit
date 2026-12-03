@@ -46,13 +46,14 @@ async function prf(id){
  const u=S.P[id];
  if(u)modal('<div class=ov onclick="event.target==this&&closeM()">'+pcard(u,id==S.uid?'<button class=btn onclick="settings(\'pr\')">✎ Edit Profile</button>':'<button class=btn onclick="startDM(\''+id+'\')">Message</button>',true)+'</div>');
 }
+function orbChannelIcon(kind){const paths={"text":"<path d=\"M10 3 6 21M18 3l-4 18M4 9h17M2 15h17\"/>","voice":"<path d=\"M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14\"/>","forum":"<path d=\"M4 4h13v10H9l-5 4zM20 8h1v12l-4-3h-5\"/>","media":"<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"m4 17 5-5 4 4 3-3 5 5\"/>","announcement":"<path d=\"M3 9h5l12-5v16L8 15H3zM8 15l2 6h4l-2-5\"/>","stage":"<circle cx=\"12\" cy=\"8\" r=\"3\"/><path d=\"M7 20v-3a5 5 0 0 1 10 0v3M5 4a8 8 0 0 0 0 8M19 4a8 8 0 0 1 0 8M2 2a12 12 0 0 0 0 12M22 2a12 12 0 0 1 0 12\"/>"};return '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none">'+(paths[kind]||paths.text)+'</svg>'}
 const ORBIT_CHANNEL_TYPES=[
- {id:'text',icon:'#',name:'Text',desc:'Send messages, images, GIFs, emoji, opinions, and puns'},
- {id:'voice',icon:'🔊',name:'Voice',desc:'Hang out together with voice, video, and screen share'},
- {id:'forum',icon:'☁',name:'Forum',desc:'Create a space for organized discussions'},
- {id:'media',icon:'▣',name:'Media',desc:'Share videos, photos, and files with your members'},
- {id:'announcement',icon:'📣',name:'Announcement',desc:'Important updates for people in and out of the server'},
- {id:'stage',icon:'◉',name:'Stage',desc:'Host events, panels, and Q&As for an audience'}
+ {id:'text',name:'Text',desc:'Send messages, images, GIFs, emoji, opinions, and puns'},
+ {id:'voice',name:'Voice',desc:'Hang out together with voice, video, and screen share'},
+ {id:'forum',name:'Forum',desc:'Create a space for organized discussions'},
+ {id:'media',name:'Media',desc:'Share videos, photos, and files with your members'},
+ {id:'announcement',name:'Announcement',desc:'Important updates for people in and out of the server'},
+ {id:'stage',name:'Stage',desc:'Host events, panels, and Q&As for an audience'}
 ];
 function chModal(cid,kind){
  const cs=sortedCats(),com=isCom();
@@ -64,12 +65,12 @@ function chModal(cid,kind){
  const rows=ORBIT_CHANNEL_TYPES.map(t=>{
   const blocked=((!com&&(t.id==='forum'||t.id==='announcement')));
   const reason=t.id==='stage'?'Stage is not supported yet':'Enable Community in Server Settings first';
-  return '<label class="orb-type '+(t.id===selected?'active ':'')+(blocked?'disabled':'')+'" title="'+(blocked?reason:esc(t.desc))+'"><input type=radio name=orbit_type value="'+t.id+'" '+(selected===t.id?'checked ':'')+(blocked?'disabled ':'')+'onchange="chKd(this.value)"><span class=orb-type-icon>'+t.icon+'</span><span class=orb-type-info><strong>'+t.name+'</strong><small>'+t.desc+(blocked?' · '+reason:'')+'</small></span></label>';
+  return '<label class="orb-type '+(t.id===selected?'active ':'')+(blocked?'disabled':'')+'" title="'+(blocked?reason:esc(t.desc))+'"><input type=radio name=orbit_type value="'+t.id+'" '+(selected===t.id?'checked ':'')+(blocked?'disabled ':'')+'onchange="chKd(this.value)"><span class=orb-type-icon>'+orbChannelIcon(t.id)+'</span><span class=orb-type-info><strong>'+t.name+'</strong><small>'+t.desc+(blocked?' · '+reason:'')+'</small></span></label>';
  }).join('');
  modal('<div class=ov onclick="event.target==this&&closeM()"><div class="orb-channel-modal" role=dialog aria-modal=true aria-labelledby=orb-ctitle>'+
  '<div class=orb-header><div><h2 id=orb-ctitle>Create Channel</h2><p class=mut>'+(cs.find(x=>x.id===cid)?'in '+esc(cs.find(x=>x.id===cid).name):'in '+esc(S.servers.find(x=>x.id===S.sid)?.name||'server'))+'</p></div><button type=button class=orb-close onclick="closeM()" aria-label=Close>×</button></div>'+
  '<form onsubmit="return mkc(event)" id=orb-chform><input type=hidden id=ck value="'+selected+'"><div class=orb-body><h3>Channel Type</h3><div class=orb-types>'+rows+'</div>'+
- '<h3 class=orb-name-label>Channel Name</h3><div class=orb-input-row><span id=orb-prefix>#</span><input id=cn required maxlength=30 autocomplete=off placeholder="new-channel" oninput="orbChannelInput()"></div><p id=orb-name-hint class=orb-hint aria-live=polite>Names are automatically formatted for channels.</p>'+
+ '<h3 class=orb-name-label>Channel Name</h3><div class=orb-input-row><span id=orb-prefix>'+orbChannelIcon(selected)+'</span><input id=cn required maxlength=30 autocomplete=off placeholder="new-channel" oninput="orbChannelInput()"></div><p id=orb-name-hint class=orb-hint aria-live=polite>Names are automatically formatted for channels.</p>'+
  (cs.length?'<div class=orb-category><span class=orb-field-name>Category</span><select id=ccat onchange="orbChannelInput()"><option value="">No category</option>'+cs.map(k=>'<option value="'+k.id+'" '+(k.id===cid?'selected':'')+'>'+esc(k.name)+'</option>').join('')+'</select></div>':'')+
  '<div class=orb-privacy><div><strong><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Private Channel</strong><p>Only selected members and roles can view this channel.</p><small id=orb-private-hint>Available for text channels.</small></div><label class=orb-toggle><input id=orb-private-create type=checkbox aria-label="Private channel" onchange="orbPrivateCreateToggle()"><span></span></label></div><div id=orb-private-choices hidden><h3>Allowed roles</h3><div class=sres>'+S.roles.map(r=>'<label><input type=checkbox data-create-role value="'+esc(r.id)+'"> '+esc(r.name)+'</label>').join('')+'</div><h3>Allowed members</h3><div class=sres>'+S.mem.map(u=>'<label><input type=checkbox data-create-member value="'+esc(u)+'"> '+esc(dn(S.P[u])||u)+'</label>').join('')+'</div></div></div>'+
  '<div class=orb-footer><button type=button class="btn ghost" onclick="closeM()">Cancel</button><button type=submit class=btn id=orb-create>Create Channel</button></div></form>'+
@@ -80,7 +81,7 @@ function chModal(cid,kind){
 function chKd(v){
  const ck=$('#ck');if(ck)ck.value=v;const priv=$('#orb-private-create');if(priv){priv.disabled=v!=='text';if(priv.disabled)priv.checked=false;orbPrivateCreateToggle()}
  document.querySelectorAll('.orb-type').forEach(x=>x.classList.toggle('active',x.querySelector('input')?.value===v));
- const prefix=$('#orb-prefix');if(prefix)prefix.textContent=v==='voice'?'🔊':v==='forum'?'☁':v==='announcement'?'📣':v==='media'?'▣':'#';
+ const prefix=$('#orb-prefix');if(prefix)prefix.innerHTML=orbChannelIcon(v);
  const i=$('#cn');if(i)i.placeholder=v==='voice'?'New Voice Channel':v==='forum'?'new-forum':v==='media'?'media-share':'new-channel';
  orbChannelInput();
 }
