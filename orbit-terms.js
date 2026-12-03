@@ -40,7 +40,7 @@ authView=function(m){
  submit.before(block);
 };
 var orbTermsOriginalDoAuth=doAuth;
-doAuth=async function(e,m){
+doAuth=function(e,m){
  if(m==='up'&&!$('#orb-terms-accepted')?.checked){
   e.preventDefault();if($('#err'))$('#err').textContent='You must read and accept the Terms of Service to sign up.';
   return false;
