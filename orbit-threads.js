@@ -30,23 +30,23 @@ async function orbThreadLoad(parent){
 }
 function orbThreadButton(c){
  if(!orbThreadIsText(c))return '';
- return '<button class=orb-thread-btn onclick="orbThreadBrowse('+JSON.stringify(c.id)+')" title="Browse threads">'+ic('frm',17)+' Threads</button>';
+ return '<button class=orb-thread-btn onclick="orbThreadBrowse('+esc(JSON.stringify(c.id))+')" title="Browse threads">'+ic('frm',17)+' Threads</button>';
 }
 function orbThreadBrowse(parent){
  var c=chOf(parent);if(!orbThreadIsText(c))return;
- modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box style="width:min(620px,94vw);max-height:85vh;overflow:auto"><h2>Threads in #'+esc(c.name)+'</h2><p class=mut>Keep separate discussions inside this channel.</p><div class=orb-thread-list id=orb-thread-results><p class=mut>Loading threads…</p></div><div class=btnrow>'+ (orbThreadCanCreate(c)?'<button class=btn onclick="orbThreadNew('+JSON.stringify(parent)+')">Create Thread</button>':'')+'<button class="btn ghost" onclick="closeM()">Close</button></div></div></div>');
+ modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box style="width:min(620px,94vw);max-height:85vh;overflow:auto"><h2>Threads in #'+esc(c.name)+'</h2><p class=mut>Keep separate discussions inside this channel.</p><div class=orb-thread-list id=orb-thread-results><p class=mut>Loading threads…</p></div><div class=btnrow>'+ (orbThreadCanCreate(c)?'<button class=btn onclick="orbThreadNew('+esc(JSON.stringify(parent))+')">Create Thread</button>':'')+'<button class="btn ghost" onclick="closeM()">Close</button></div></div></div>');
  orbThreadRefresh(parent);
 }
 async function orbThreadRefresh(parent){
  var list=await orbThreadLoad(parent),el=$('#orb-thread-results');if(!el)return;
  el.innerHTML=list.map(function(t){
-  return '<div class=orb-thread-item onclick="closeM();opn('+JSON.stringify(t.id)+')">'+ic('frm',20)+'<div class=orb-thread-text><b>'+esc(t.name)+'</b><small>'+new Date(t.created_at).toLocaleString()+'</small></div>'+(t.orbit_archived?'<span class=orb-thread-badge>Archived</span>':'')+'</div>';
+  return '<div class=orb-thread-item onclick="closeM();opn('+esc(JSON.stringify(t.id))+')">'+ic('frm',20)+'<div class=orb-thread-text><b>'+esc(t.name)+'</b><small>'+new Date(t.created_at).toLocaleString()+'</small></div>'+(t.orbit_archived?'<span class=orb-thread-badge>Archived</span>':'')+'</div>';
  }).join('')||'<p class=mut>No threads in this channel yet.</p>';
 }
 function orbThreadNew(parent,mid){
  var c=chOf(parent);if(!orbThreadCanCreate(c))return toast('You cannot create threads in this channel');
  var text=mid!=null?'Continue the discussion about message '+mid+'.':'';
- modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box style="width:min(480px,94vw)"><h2>Create a Thread</h2><p class=mut>Start a new discussion in #'+esc(c.name)+'</p><form onsubmit="return orbThreadCreate(event,'+JSON.stringify(parent)+')"><label>Thread name<input id=orb-thread-title maxlength=100 required placeholder="What is this discussion about?"></label><label>First message<textarea id=orb-thread-body maxlength=2000 rows=5 required placeholder="Write the first message…">'+esc(text)+'</textarea></label><div class=btnrow><button class=btn>Create Thread</button><button type=button class="btn ghost" onclick="orbThreadBrowse('+JSON.stringify(parent)+')">Cancel</button></div></form></div></div>');
+ modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box style="width:min(480px,94vw)"><h2>Create a Thread</h2><p class=mut>Start a new discussion in #'+esc(c.name)+'</p><form onsubmit="return orbThreadCreate(event,'+esc(JSON.stringify(parent))+')"><label>Thread name<input id=orb-thread-title maxlength=100 required placeholder="What is this discussion about?"></label><label>First message<textarea id=orb-thread-body maxlength=2000 rows=5 required placeholder="Write the first message…">'+esc(text)+'</textarea></label><div class=btnrow><button class=btn>Create Thread</button><button type=button class="btn ghost" onclick="orbThreadBrowse('+esc(JSON.stringify(parent))+')">Cancel</button></div></form></div></div>');
  $('#orb-thread-title')?.focus();
 }
 async function orbThreadCreate(e,parent){
@@ -62,7 +62,7 @@ function orbThreadManage(id){
  var c=chOf(id),p=chOf(c?.parent_id);if(c?.kind!=='thread'||p?.kind!=='text')return;
  var author=S.msgs[0]?.user_id;
  if(!(author===S.uid||can('manage_messages')||can('manage_threads')))return toast('You cannot manage this thread');
- modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box><h2>Manage Thread</h2><p>'+esc(c.name)+'</p><button class=btn onclick="orbThreadArchive('+JSON.stringify(id)+','+(!c.orbit_archived)+')">'+(c.orbit_archived?'Unarchive':'Archive')+'</button><button class="btn red" onclick="orbThreadDelete('+JSON.stringify(id)+')">Delete Thread</button><button class="btn ghost" onclick="closeM()">Cancel</button></div></div>');
+ modal('<div class=ov onclick="event.target===this&&closeM()"><div class=box><h2>Manage Thread</h2><p>'+esc(c.name)+'</p><button class=btn onclick="orbThreadArchive('+esc(JSON.stringify(id))+','+(!c.orbit_archived)+')">'+(c.orbit_archived?'Unarchive':'Archive')+'</button><button class="btn red" onclick="orbThreadDelete('+esc(JSON.stringify(id))+')">Delete Thread</button><button class="btn ghost" onclick="closeM()">Cancel</button></div></div>');
 }
 async function orbThreadArchive(id,yes){
  var r=await sb.rpc('orbit_archive_thread',{tid:id,should_archive:yes});
