@@ -15,6 +15,7 @@ const ORBIT_BADGES={
 };
 async function orbLoadBadges(ids){
  try{const verified=await sb.rpc('verified_server_owners',{ids:[...new Set(ids)]}); if(!verified.error){ids.forEach(id=>S.verifiedOwners.delete(id));for(const row of verified.data||[])S.verifiedOwners.add(row.user_id);}else console.warn('Verified badge lookup:',verified.error.message)}catch(e){console.warn(e)}
+ try{const q=await sb.from('servers').select('owner_id,verified').in('owner_id',ids).eq('verified',true);if(!q.error)for(const x of q.data||[])S.verifiedOwners.add(x.owner_id)}catch(e){console.warn(e)}
  const todo=[...new Set(ids)].filter(id=>id&&!S.badgeLoaded.has(id));
  if(!todo.length)return;
  todo.forEach(id=>S.badgeLoaded.add(id));
@@ -190,3 +191,17 @@ inp=function(el){if(S.uid&&S.cid)LS(orbDraftKey(S.cid),el.value);return orbOldIn
 render=function(){const result=orbOldRender();const el=$('#in');if(el&&S.uid&&S.cid&&!el.value){el.value=LS(orbDraftKey(S.cid))||'';el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px'}
  const rail=$('.rail');if(rail&&S.uid&&!$('#orb-saved-btn')){const b=document.createElement('button');b.id='orb-saved-btn';b.className='ri add';b.title='Saved messages';b.setAttribute('aria-label','Saved messages');b.textContent='★';b.onclick=orbSavedOpen;rail.append(b)}return result};
 send=async function(e){const cid=S.cid,el=$('#in'),before=el?.value;const result=await orbOldSend(e);if(cid&&before&&el&&!el.value)LS(orbDraftKey(cid),'');return result};
+
+/* Command picker and personal server organization. */
+const orbCommands=[['/shrug','Shrug emoticon'],['/tableflip','Flip a table'],['/unflip','Reset the table'],['/me','Action text'],['/poll','Create a poll']];
+function orbSlashDraw(){const el=$('#in');let box=$('#orb-slash');if(!el||!/^\/\w*$/.test(el.value)){box?.remove();return}if(!box){box=document.createElement('div');box.id='orb-slash';el.parentElement.insertBefore(box,el)}const rows=orbCommands.filter(x=>x[0].startsWith(el.value.toLowerCase()));box.innerHTML=rows.map(x=>'<button type=button data-cmd="'+x[0]+'"><b>'+x[0]+'</b> — '+x[1]+'</button>').join('');box.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.value=b.dataset.cmd+' ';box.remove();el.focus();inp(el)})}
+const orbOrgInp=inp,orbOrgKey=inKey;
+inp=function(el){orbOrgInp(el);orbSlashDraw()};
+inKey=function(e){const b=$('#orb-slash button');if(b&&e.key==='Tab'){e.preventDefault();b.click();return}if(e.key==='Escape'&&$('#orb-slash')){$('#orb-slash').remove();return}return orbOrgKey(e)};
+function orbFolders(){return LS('orbit:'+S.uid+':folders')||[]}
+function orbFolderSave(f){LS('orbit:'+S.uid+':folders',f);render()}
+function orbFolderEdit(id){const f=orbFolders(),name=prompt('Folder name (blank to remove from folder)','Games');if(name===null)return;f.forEach(x=>x.ids=x.ids.filter(y=>y!==id));if(name.trim()){let x=f.find(x=>x.name===name.trim());if(!x){x={name:name.trim().slice(0,30),ids:[],closed:false};f.push(x)}x.ids.push(id)}orbFolderSave(f.filter(x=>x.ids.length))}
+const orbOrgCtx=ctxSrv;
+ctxSrv=function(e,id){const orig=ctxMenu;ctxMenu=function(ev,items){return orig(ev,[...items,{t:'Move to folder',f:'orbFolderEdit('+JSON.stringify(id)+')'}])};try{return orbOrgCtx(e,id)}finally{ctxMenu=orig}};
+const orbOrgRender=render;
+render=function(){const result=orbOrgRender();const rail=$('.rail');if(!rail||!S.uid)return result;const nodes=[...rail.querySelectorAll('.rw')];orbFolders().forEach((f,i)=>{const members=nodes.filter(n=>f.ids.some(id=>n.querySelector('.ri')?.getAttribute('onclick')==="go('"+id+"')"));if(!members.length)return;const wrap=document.createElement('div');wrap.className='orb-folder';const b=document.createElement('button');b.type='button';b.className='ri add';b.textContent='▣';b.title=f.name;b.onclick=()=>{const all=orbFolders();all[i].closed=!all[i].closed;orbFolderSave(all)};members[0].before(wrap);wrap.append(b);members.forEach(n=>{wrap.append(n);n.hidden=!!f.closed})});return result};
