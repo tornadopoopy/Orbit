@@ -799,8 +799,8 @@ function callTrack(){const c=S.call;if(!c)return;c.ch.track({t:Date.now(),cam:!!
 
 async function joinRoom(room,video,peer){if(S.call)endCall(true);let ls;
  try{ls=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:LS('ec')!==false,noiseSuppression:LS('ns')!==false,autoGainControl:LS('agc')!==false},video:!!video})}catch(e){alert('Could not access your microphone'+(video?' or camera':'')+'. Allow it in your browser, and make sure the site is on https.');return false}
- if((LS('jm')||LS('ptt')===true)&&!S.muted)S.muted=true;ls.getAudioTracks().forEach(t=>t.enabled=!S.muted);
- const call=S.call={room,peer,ls,cam:!!video,peers:{},rs:{},scr:null,big:false,vad:{}},ch=call.ch=sb.channel('call:'+room,{config:{presence:{key:S.uid}}});
+ if((chOf(room)?.kind==='stage'||LS('jm')||LS('ptt')===true)&&!S.muted)S.muted=true;ls.getAudioTracks().forEach(t=>t.enabled=!S.muted);
+ const serverVoice=chOf(room);const call=S.call={room,peer,ls,vc:serverVoice?.server_id?room:null,vsid:serverVoice?.server_id||null,stage:serverVoice?.kind==='stage',stageRows:[],cam:!!video,peers:{},rs:{},scr:null,big:false,vad:{}},ch=call.ch=sb.channel('call:'+room,{config:{presence:{key:S.uid}}});
  ch.on('presence',{event:'sync'},async()=>{const ids=Object.keys(ch.presenceState()).filter(i=>i!=S.uid);if(ids.length){call.had=1;clearTimeout(call.ringing)}
    ids.forEach(i=>{if(!call.peers[i]&&S.uid>i)mkPC(i)});Object.keys(call.peers).forEach(i=>{if(!ids.includes(i))drop(i)});
    if(call.peer&&call.had&&!ids.length){toast('Call ended');endCall(true);return}await prof(ids);callUI()})
@@ -876,7 +876,7 @@ const callHere=c=>c.vc?(S.sid==c.vsid&&S.vcv==c.room):(S.sid=='home'&&S.cid==c.r
 const panelSlot=id=>S.call&&S.call.room==id?'<div id=cps></div>':S.inc&&S.inc.room==id&&S.sid=='home'?ringPanelH():'';
 
 /* Voice Connected card above the user panel */
-function vccSub(c){const ch=S.allCh.find(x=>x.id==c.room);if(!ch)return 'Call';if(c.vc){const sv=S.servers.find(x=>x.id==ch.server_id);return esc(ch.name)+(sv?' / '+esc(sv.name):'')}
+function vccSub(c){const ch=S.allCh.find(x=>x.id==c.room);if(!ch)return 'Call';if(c.vc||ch.server_id){const sv=S.servers.find(x=>x.id==ch.server_id);return esc(ch.name)+(sv?' / '+esc(sv.name):'')}
  return esc(isGrp(ch)?gname(ch):oth0(ch)?.username||'Call')}
 const fmtDur=ms=>{const t=Math.floor(ms/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sc=t%60,p=n=>String(n).padStart(2,'0');return (h?h+':':'')+p(m)+':'+p(sc)};
 function vccH(){const c=S.call;if(!c)return'';c.t0=c.t0||Date.now();const ns=LS('ns')!==false;
@@ -921,7 +921,7 @@ function togDeaf(){S.deaf=!S.deaf;if(S.deaf){S.pm=S.muted;S.muted=true}else S.mu
 function applyAudio(){const c=S.call;if(!c)return;const mt=c.ls.getAudioTracks();mt.forEach(t=>t.enabled=!S.muted);Object.values(c.peers).forEach(p=>{if(p.mic)p.mic.replaceTrack(S.muted?null:mt[0]||null).catch(()=>{})});callTrack();callUI()}
 
 /* groups, replies, side panels */
-const isGrp=c=>c.dm_users.length>2,gname=c=>c.name||c.dm_users.filter(i=>i!=S.uid).map(i=>dn(S.P[i])).join(', '),gav=c=>`<div class=av style="background:var(--acc);width:28px;height:28px;font-size:13px">${c.dm_users.length}</div>`;
+const isGrp=c=>(c.dm_users||[]).length>2,gname=c=>c.name||c.dm_users.filter(i=>i!=S.uid).map(i=>dn(S.P[i])).join(', '),gav=c=>`<div class=av style="background:var(--acc);width:28px;height:28px;font-size:13px">${c.dm_users.length}</div>`;
 /* New Message modal: friends + people from your servers, pick 1 for a DM or up to 9 for a group */
 async function grpModal(){const fr=S.fr.filter(f=>f.status=='accepted').map(fo),ids=S.servers.map(x=>x.id),ms={};
  if(ids.length)((await sb.from('members').select('server_id,user_id').in('server_id',ids)).data||[]).forEach(m=>{if(m.user_id!=S.uid)(ms[m.user_id]=ms[m.user_id]||[]).push(m.server_id)});
