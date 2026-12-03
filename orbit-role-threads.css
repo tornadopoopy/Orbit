@@ -1,0 +1,63 @@
+
+/* Orbit role editor & text-channel threads */
+.orb-role-shell{display:flex;align-items:stretch}
+.orb-role-shell nav{width:256px;min-width:224px;max-width:32vw;padding:26px 14px;background:var(--bg2);overflow:auto}
+.orb-role-shell section{flex:1;min-width:0;padding:36px clamp(22px,5vw,70px);overflow:auto;background:var(--bg)}
+.orb-role-shell .orb-role-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}
+.orb-role-shell .orb-role-head button{font-size:20px;border:0;background:transparent;color:var(--tx);cursor:pointer}
+.orb-role-shell .orb-role-nav{display:flex;align-items:center;gap:10px;padding:10px 11px;margin:2px 0;border-radius:7px;cursor:pointer;user-select:none}
+.orb-role-shell .orb-role-nav:hover,.orb-role-shell .orb-role-nav.active{background:var(--hov)}
+.orb-role-shell .orb-role-nav.active{background:color-mix(in srgb,var(--tx) 12%,transparent)}
+.orb-role-shell .orb-role-nav[draggable=true]{cursor:grab}
+.orb-role-shell .orb-role-nav.dragover{outline:2px solid var(--acc)}
+.orb-role-shell .orb-role-dot{width:13px;height:13px;flex:none;border-radius:50%}
+.orb-role-shell .orb-role-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orb-role-shell .orb-role-tabs{display:flex;gap:20px;border-bottom:1px solid var(--ln);margin:12px 0 26px;overflow-x:auto}
+.orb-role-shell .orb-role-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:var(--mut);font:600 14px system-ui;padding:12px 2px;cursor:pointer;white-space:nowrap}
+.orb-role-shell .orb-role-tabs button.active{border-color:var(--acc);color:var(--tx)}
+.orb-role-shell .orb-role-editor{max-width:690px}
+.orb-role-shell .orb-role-section{margin:22px 0 14px;font-size:17px;font-weight:700}
+.orb-role-shell .orb-color-row{display:flex;flex-wrap:wrap;gap:9px;margin:10px 0}
+.orb-role-shell .orb-color-dot{width:30px;height:30px;border-radius:9px;border:2px solid transparent;cursor:pointer;padding:0}
+.orb-role-shell .orb-color-dot.selected{outline:2px solid var(--acc);outline-offset:2px}
+.orb-role-shell .orb-role-styles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 20px}
+.orb-role-shell .orb-role-styles button{min-height:98px;background:var(--bg2);border:2px solid transparent;border-radius:9px;color:var(--tx);cursor:pointer;text-align:center;padding:10px 5px}
+.orb-role-shell .orb-role-styles button.selected{border-color:var(--acc)}
+.orb-role-shell .orb-role-styles .demo{display:block;font-weight:750;margin-bottom:10px;font-size:16px}
+.orb-role-shell .orb-role-preview{margin-top:18px;background:var(--bg2);border-radius:9px;padding:16px;display:flex;gap:12px;align-items:flex-start}
+.orb-role-shell .orb-role-preview small{color:var(--mut)}
+.orb-role-shell .orb-role-preview .preview-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--acc);color:#fff;font-size:16px}
+.orb-role-shell .orb-role-footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:26px;padding:18px 0;position:sticky;bottom:-36px;background:var(--bg);border-top:1px solid var(--ln)}
+.orb-role-shell .orb-perm-search{width:100%;margin:0 0 12px}
+.orb-role-shell .orb-perm-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:28px;padding-bottom:8px;font-weight:750;font-size:17px}
+.orb-role-shell .orb-perm-row{padding:16px 2px;display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--ln);cursor:pointer}
+.orb-role-shell .orb-perm-row .details{flex:1;min-width:0}
+.orb-role-shell .orb-perm-row .details b{display:block}
+.orb-role-shell .orb-perm-row .details p{color:var(--mut);font-size:13px;margin:5px 0 0}
+.orb-role-shell .orb-perm-row input{appearance:none;position:relative;width:45px;height:24px;flex:none;border-radius:20px;background:var(--bg3);border:1px solid var(--mut);cursor:pointer;transition:background .15s}
+.orb-role-shell .orb-perm-row input:before{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:transform .15s}
+.orb-role-shell .orb-perm-row input:checked{background:var(--acc);border-color:var(--acc)}
+.orb-role-shell .orb-perm-row input:checked:before{transform:translateX(20px)}
+.orb-role-shell .orb-perm-row input:disabled{opacity:.45;cursor:not-allowed}
+.orb-role-shell .orb-role-note{color:var(--mut);font-size:12px;line-height:1.5;margin:8px 0 14px}
+.orb-role-shell .orb-members-search{margin:12px 0}
+.orb-role-shell .orb-role-member{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--ln)}
+.orb-role-shell .orb-role-member b{flex:1}
+.orb-role-shell .orb-role-member button{margin:0}
+.orb-thread-btn{display:inline-flex;align-items:center;gap:5px;background:transparent;color:var(--mut);border:0;border-radius:5px;padding:5px 9px;cursor:pointer;font:inherit}
+.orb-thread-btn:hover{color:var(--tx);background:var(--hov)}
+.orb-thread-list{max-height:45vh;overflow:auto;margin:14px 0}
+.orb-thread-item{display:flex;gap:12px;align-items:center;padding:13px;border-bottom:1px solid var(--ln);cursor:pointer}
+.orb-thread-item:hover{background:var(--hov)}
+.orb-thread-item .orb-thread-text{flex:1;min-width:0}
+.orb-thread-item .orb-thread-text small{display:block;color:var(--mut);font-size:12px}
+.orb-thread-badge{font-size:11px;color:var(--mut);border:1px solid var(--ln);border-radius:12px;padding:2px 6px}
+.orb-gradient-text{background-clip:text!important;-webkit-background-clip:text!important;-webkit-text-fill-color:transparent}
+.orb-role-icon{display:inline-block;vertical-align:middle;width:16px;height:16px;object-fit:contain;margin-right:4px}
+@media(max-width:760px){
+ .orb-role-shell nav{min-width:132px;width:36%;padding:16px 6px}
+ .orb-role-shell section{padding:20px 12px}
+ .orb-role-shell .orb-role-styles{gap:4px}
+ .orb-role-shell .orb-role-styles button{font-size:12px;min-height:78px}
+ .orb-role-shell .orb-role-tabs{gap:12px}
+}
