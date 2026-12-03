@@ -1,0 +1,1 @@
+insert into public.profile_badges(user_id,badge) select id,'staff' from public.orbit_operator on conflict do nothing;
