@@ -3,9 +3,10 @@
 KIND.media=['Media channel','Share videos, photos and files with your members.'];
 KICON.media='media';
 PA.media='M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 18l4.2-5.1 3 3.1 2.5-2.8L19 18z';
-S.badgeMap={};
+S.badgeMap={}; S.verifiedOwners=new Set();
 S.badgeLoaded=new Set();
 const ORBIT_BADGES={
+ founder:{label:'Orbit Founder',color:'#ffb54d'},developer:{label:'Developer',color:'#64c8ff'},community_helper:{label:'Community Helper',color:'#f58ab4'},artist:{label:'Artist',color:'#b68aff'},translator:{label:'Translator',color:'#75d6bb'},
  verified:{icon:'✓',label:'Verified',description:'Verified by the Orbit team',color:'#3ba7f0'},
  staff:{icon:'✦',label:'Orbit Staff',description:'Part of the Orbit team',color:'#e6a2ff'},
  bug_hunter:{icon:'◆',label:'Bug Hunter',description:'Helped make Orbit better',color:'#f4b45d'},
@@ -13,6 +14,7 @@ const ORBIT_BADGES={
  event_host:{icon:'◈',label:'Event Host',description:'Organized Orbit events',color:'#f59eab'}
 };
 async function orbLoadBadges(ids){
+ const verified=await sb.rpc('verified_server_owners',{ids:[...new Set(ids)]}); if(!verified.error)for(const row of verified.data||[])S.verifiedOwners.add(row.user_id);
  const todo=[...new Set(ids)].filter(id=>id&&!S.badgeLoaded.has(id));
  if(!todo.length)return;
  todo.forEach(id=>S.badgeLoaded.add(id));
@@ -28,9 +30,10 @@ function badgeH(u){
  const earned=[{icon:'🚀',label:'Orbit Member',description:'A member of Orbit',color:'#799dff'}];
  if(u.created_at&&Date.parse(u.created_at)<Date.parse('2026-12-03T00:00:00Z'))earned.push({icon:'✧',label:'Early Member',description:'Joined Orbit in its early days',color:'#e5bdff'});
  if(S.servers.some(x=>x.owner_id==u.id))earned.push({icon:'♛',label:'Server Owner',description:'Owns an Orbit server you belong to',color:'#ffd477'});
+ if(S.verifiedOwners.has(u.id))earned.push({label:'Verified Server Owner',color:'#42d6a0'});
  for(const k of (S.badgeMap[u.id]||[]))if(ORBIT_BADGES[k])earned.push(ORBIT_BADGES[k]);
  const paths={'Orbit Member':'M12 2c4 3 6 8 5 13H7C6 10 8 5 12 2z M7 12l-4 5 4-1 M17 12l4 5-4-1 M10 17h4l-2 5z','Early Member':'M12 2l10 10-10 10L2 12z','Server Owner':'M2 5l5 5 5-7 5 7 5-5-3 14H5z','Verified':'M12 2l3 3 4 1 1 4 2 2-2 3-1 4-4 1-3 2-3-2-4-1-1-4-2-3 2-2 1-4 4-1z','Orbit Staff':'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z','Bug Hunter':'M8 6l-2-3 2-1 3 4h2l3-4 2 1-2 3 3 4h3v2h-3v3h3v2h-4a6 6 0 0 1-12 0H2v-2h3v-3H2v-2h3z','Contributor':'M12 2l3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1z','Event Host':'M3 4h18v17H3z M7 2v5 M17 2v5'};
- const item=b=>'<span class="orb-badge" tabindex="0" style="--badge-color:'+b.color+'" data-tooltip="'+esc(b.label)+'" aria-label="'+esc(b.label)+'"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="'+paths[b.label]+'"/>'+(b.label==='Verified'?'<path d="m7 12 3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>':'')+'</svg></span>';
+ const item=b=>'<span class="orb-badge" tabindex="0" style="--badge-color:'+b.color+'" data-tooltip="'+esc(b.label)+'" aria-label="'+esc(b.label)+'"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="'+(paths[b.label]||({'Verified Server Owner':'M2 4h20v16H2z','Orbit Founder':'M12 1l3 7 8 1-6 5 2 9-7-5-7 5 2-9-6-5 8-1z','Developer':'M8 4L0 12l8 8 2-2-6-6 6-6z M16 4l8 8-8 8-2-2 6-6-6-6z','Community Helper':'M12 21L2 11C-2 3 8 0 12 7c4-7 14-4 10 4z','Artist':'M12 2a10 10 0 1 0 0 20l2-4 5-2 3-5A10 10 0 0 0 12 2z','Translator':'M2 3h14v13H8l-6 5z M17 8h5v13h-5z'}[b.label])||paths.Contributor)+'"/>'+((b.label==='Verified'||b.label==='Verified Server Owner')?'<path d="m7 12 3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>':'')+'</svg></span>';
  return '<div class="orb-badges" aria-label="Profile badges">'+earned.map(item).join('')+'</div>';
 }
 function copyOrbUser(n){
@@ -104,7 +107,7 @@ async function stageRefresh(c){
  const r=await sb.from('stage_members').select('user_id,speaker,requested').eq('channel_id',c.room);
  if(S.call!==c)return;
  c.stageRows=r.error?[]:r.data||[];
- if(!stageSpeaker(c)){S.muted=true;oldAudio()}
+ if(!stageSpeaker(c)&&!S.muted){S.muted=true;oldAudio()}
  stageDraw(c);callUI();
  }finally{c.stageBusy=false}
 }
@@ -118,9 +121,9 @@ joinVC=async function(id){
  if(chOf(id)?.kind!=='stage')return oldJoinVC(id);
  if(S.call)endCall(true);
  const r=await sb.rpc('stage_action',{room:id,target:S.uid,action:'join'});
- if(r.error)return toast(r.error.message);
+ if(r.error){alert('Could not join Stage: '+r.error.message+'\nRun the latest Stage SQL migration in Supabase.');return;}
  S.muted=true;
- await oldJoinVC(id);
+ try{await oldJoinVC(id)}catch(e){await sb.rpc('stage_action',{room:id,target:S.uid,action:'leave'});alert('Stage connection failed: '+e.message);return}
  const c=S.call;
  if(!c||c.room!==id){await sb.rpc('stage_action',{room:id,target:S.uid,action:'leave'});return}
  c.stage=true;c.stageRows=[];c.stageTimer=setInterval(()=>stageRefresh(c),2000);
