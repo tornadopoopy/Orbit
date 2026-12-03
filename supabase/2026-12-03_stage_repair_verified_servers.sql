@@ -15,18 +15,11 @@ begin
 end $$;
 revoke all on function public.stage_action(uuid,uuid,text) from public,anon;
 grant execute on function public.stage_action(uuid,uuid,text) to authenticated;
-create table if not exists public.verified_servers(server_id uuid primary key references public.servers(id) on delete cascade,verified_at timestamptz not null default now());
-alter table public.verified_servers enable row level security;
-revoke all on public.verified_servers from public,anon,authenticated;
-grant select on public.verified_servers to authenticated;
-drop policy if exists verified_servers_read on public.verified_servers;
-create policy verified_servers_read on public.verified_servers for select to authenticated using(true);
-create or replace function public.verified_server_owners(ids uuid[]) returns table(user_id uuid) language sql stable security definer set search_path=public as $$ select distinct s.owner_id from public.servers s join public.verified_servers v on v.server_id=s.id where s.owner_id=any(ids) and auth.uid() is not null $$;
+-- Reuse Orbit's existing servers.verified flag.
+create or replace function public.verified_server_owners(ids uuid[]) returns table(user_id uuid) language sql stable security definer set search_path=public as $$ select distinct s.owner_id from public.servers s where s.verified is true and s.owner_id=any(ids) and auth.uid() is not null $$;
 revoke all on function public.verified_server_owners(uuid[]) from public,anon;
 grant execute on function public.verified_server_owners(uuid[]) to authenticated;
 alter table public.profile_badges drop constraint if exists profile_badges_badge_check;
 alter table public.profile_badges add constraint profile_badges_badge_check check(badge in ('verified','staff','bug_hunter','contributor','event_host','founder','developer','community_helper','artist','translator'));
--- Verify a server as database administrator:
--- insert into public.verified_servers(server_id) values ('YOUR-SERVER-UUID') on conflict do nothing;
 notify pgrst, 'reload schema';
 commit;
