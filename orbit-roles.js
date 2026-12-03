@@ -57,10 +57,10 @@ function orbRoleHex(c){return /^#[0-9a-f]{6}$/i.test(c||'')?c:'#99aab5'}
 function orbRoleServer(){return S.servers.find(function(s){return s.id===S.sid})}
 function orbRoleList(){return [...S.roles].sort(function(a,b){return (a.position||0)-(b.position||0)||Date.parse(a.created_at||0)-Date.parse(b.created_at||0)})}
 function orbRoleDraft(id){
- if(orbRoleDrafts[id])return orbRoleDrafts[id];
+ var key=S.sid+':'+id;if(orbRoleDrafts[key])return orbRoleDrafts[key];
  var r=id==='everyone'?{name:'@everyone',color:'#99aab5',perms:(orbRoleServer()?.orbit_everyone_permissions||ORB_DEFAULT_PERMS)}:S.roles.find(function(x){return x.id===id});
  if(!r)return null;
- return orbRoleDrafts[id]={name:r.name||'new role',color:orbRoleHex(r.color),color2:orbRoleHex(r.role_color2||'#7289da'),style:r.role_style||'solid',icon:r.role_icon||'',hoist:!!r.hoist,mentionable:!!r.mentionable,perms:[...(r.perms||[])]};
+ return orbRoleDrafts[key]={name:r.name||'new role',color:orbRoleHex(r.color),color2:orbRoleHex(r.role_color2||'#7289da'),style:r.role_style||'solid',icon:r.role_icon||'',hoist:!!r.hoist,mentionable:!!r.mentionable,perms:[...(r.perms||[])]};
 }
 function orbRoleSet(key,value){var d=orbRoleDraft(orbRoleCurrent);if(d)d[key]=value}
 function orbRoleToggle(key,on){var d=orbRoleDraft(orbRoleCurrent);if(!d)return;d.perms=on?[...new Set([...d.perms,key])]:d.perms.filter(function(p){return p!==key})}
@@ -68,7 +68,7 @@ function orbRoleStyles(d){
  var labels=[['solid','Solid'],['gradient','Gradient'],['holographic','Holographic']];
  return '<div class="orb-role-styles">'+labels.map(function(it){
   var st=it[0],sample=st==='solid'?'color:'+d.color:st==='gradient'?'background:linear-gradient(90deg,'+d.color+','+d.color2+');-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent':'background:linear-gradient(120deg,#66e1ff,#da8cff,#ffe48b,#66e1ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent';
-  return '<button class="'+(d.style===st?'selected':'')+'" onclick="orbRoleStyle('+JSON.stringify(st)+')"><span class=demo style="'+sample+'">Orbit Role</span>'+it[1]+'</button>';
+  return '<button class="'+(d.style===st?'selected':'')+'" onclick="orbRoleStyle('+esc(JSON.stringify(st))+')"><span class=demo style="'+sample+'">Orbit Role</span>'+it[1]+'</button>';
  }).join('')+'</div>';
 }
 function orbRoleStyle(style){orbRoleSet('style',style);orbRoleOpen(orbRoleCurrent,'display')}
@@ -98,7 +98,7 @@ function orbRolePermissions(d){
  '<p class=orb-role-note>Permissions are additive across roles. Supported database permissions are enforced by Supabase once the migration is applied. Features marked “Planned” are saved but are not enforced yet.</p>'+
  ORB_PERM_GROUPS.map(function(g){
   return '<div class=orb-perm-group><div class=orb-perm-heading>'+g[0]+'</div>'+g[1].map(function(p){
-   var yes=d.perms.includes(p[0]);return '<label class=orb-perm-row data-key="'+esc((p[0]+' '+p[1]+' '+p[2]).toLowerCase())+'"><span class=details><b>'+esc(p[1])+(p[3]?'':' <small class=mut>· Planned</small>')+'</b><p>'+esc(p[2])+'</p></span><input aria-label="'+esc(p[1])+'" type=checkbox '+(yes?'checked':'')+' onchange="orbRoleToggle('+JSON.stringify(p[0])+',this.checked)"></label>';
+   var yes=d.perms.includes(p[0]);return '<label class=orb-perm-row data-key="'+esc((p[0]+' '+p[1]+' '+p[2]).toLowerCase())+'"><span class=details><b>'+esc(p[1])+(p[3]?'':' <small class=mut>· Planned</small>')+'</b><p>'+esc(p[2])+'</p></span><input aria-label="'+esc(p[1])+'" type=checkbox '+(yes?'checked':'')+' onchange="orbRoleToggle('+esc(JSON.stringify(p[0]))+',this.checked)"></label>';
   }).join('')+'</div>';
  }).join('')+'<button class="btn ghost" onclick="orbRoleClear()">Clear permissions</button>';
 }
@@ -117,7 +117,7 @@ function orbRoleMembers(id){
  return '<p class=mut>'+assigned+' assigned members</p><input id=orb-role-member-search class=orb-members-search placeholder="Search members" oninput="orbMembersFilter(this.value)">'+
  '<div id=orb-role-member-list>'+S.mem.map(function(u){
   var name=dn(S.P[u])||u,on=S.mr.some(function(x){return x.role_id===id&&x.user_id===u});
-  return '<div class=orb-role-member data-name="'+esc(name.toLowerCase())+'">'+av(S.P[u],32)+' <b>'+esc(name)+'</b><button class="btn '+(on?'ghost':'')+'" onclick="orbRoleAssign('+JSON.stringify(u)+')">'+(on?'Remove':'Add')+'</button></div>';
+  return '<div class=orb-role-member data-name="'+esc(name.toLowerCase())+'">'+av(S.P[u],32)+' <b>'+esc(name)+'</b><button class="btn '+(on?'ghost':'')+'" onclick="orbRoleAssign('+esc(JSON.stringify(u))+')">'+(on?'Remove':'Add')+'</button></div>';
  }).join('')+'</div>';
 }
 function orbMembersFilter(q){q=(q||'').toLowerCase();document.querySelectorAll('.orb-role-member').forEach(function(e){e.hidden=!e.dataset.name.includes(q)})}
@@ -129,9 +129,9 @@ function orbRoleOpen(id,tab){
  var d=orbRoleDraft(id);if(!d)return;
  var tabs=[['display','Display'],['permissions','Permissions'],['links','Links'],['members','Manage Members ('+S.mr.filter(function(x){return x.role_id===id}).length+')']];
  var nav='<div class=orb-role-head><b onclick="srvSet(\'pf\')" style="cursor:pointer">← Back</b><button title="Create role" onclick="orbRoleCreate()">+</button></div>'+
- all.map(function(r){return '<div class="orb-role-nav '+(id===r.id?'active':'')+'" draggable=true data-role-id="'+esc(r.id)+'" onclick="orbRoleOpen('+JSON.stringify(r.id)+',\'display\')"><span class=orb-role-dot style="background:'+orbRoleHex(r.color)+'"></span><span class=orb-role-name>'+esc(r.name)+'</span></div>'}).join('')+
+ all.map(function(r){return '<div class="orb-role-nav '+(id===r.id?'active':'')+'" draggable=true data-role-id="'+esc(r.id)+'" onclick="orbRoleOpen('+esc(JSON.stringify(r.id))+',\'display\')"><span class=orb-role-dot style="background:'+orbRoleHex(r.color)+'"></span><span class=orb-role-name>'+esc(r.name)+'</span></div>'}).join('')+
  '<div class="orb-role-nav '+(id==='everyone'?'active':'')+'" onclick="orbRoleOpen(\'everyone\',\'permissions\')"><span class=orb-role-dot style="background:#99aab5"></span><span>@everyone</span></div>';
- var content='<h2>Edit Role — '+esc(d.name)+'</h2><div class=orb-role-tabs>'+tabs.map(function(t){return '<button class="'+(orbRoleTab===t[0]?'active':'')+'" onclick="orbRoleOpen(orbRoleCurrent,'+JSON.stringify(t[0])+')">'+t[1]+'</button>'}).join('')+'</div>'+
+ var content='<h2>Edit Role — '+esc(d.name)+'</h2><div class=orb-role-tabs>'+tabs.map(function(t){return '<button class="'+(orbRoleTab===t[0]?'active':'')+'" onclick="orbRoleOpen(orbRoleCurrent,'+esc(JSON.stringify(t[0]))+')">'+t[1]+'</button>'}).join('')+'</div>'+
  '<div class=orb-role-editor>'+(
   orbRoleTab==='permissions'?orbRolePermissions(d):
   orbRoleTab==='links'?orbRoleLinks():
@@ -168,7 +168,7 @@ async function orbRoleDelete(){
  var id=orbRoleCurrent;if(id==='everyone'||!confirm('Delete this role and remove it from members?'))return;
  var res=await sb.from('roles').delete().eq('id',id);
  if(res.error)return toast(res.error.message);
- delete orbRoleDrafts[id];S.roles=S.roles.filter(function(r){return r.id!==id});S.mr=S.mr.filter(function(r){return r.role_id!==id});orbRoleCurrent=null;orbRoleOpen(null,'display');
+ delete orbRoleDrafts[S.sid+':'+id];S.roles=S.roles.filter(function(r){return r.id!==id});S.mr=S.mr.filter(function(r){return r.role_id!==id});orbRoleCurrent=null;orbRoleOpen(null,'display');
 }
 async function orbRoleAssign(u){
  if(orbRoleCurrent==='everyone')return;var id=orbRoleCurrent,assigned=S.mr.find(function(r){return r.user_id===u&&r.role_id===id});
