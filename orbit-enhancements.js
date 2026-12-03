@@ -132,7 +132,8 @@ joinVC=async function(id){
 endCall=function(q){const c=S.call;if(c?.stage){clearInterval(c.stageTimer);sb.rpc('stage_action',{room:c.room,target:S.uid,action:'leave'}).then(()=>{});}return oldEndCall(q)};
 applyAudio=function(){if(S.call?.stage&&!stageSpeaker(S.call))S.muted=true;return oldAudio()};
 togCam=function(){if(S.call?.stage)return toast('Stage channels are audio only');return oldCam()};
-togScr=function(){if(S.call?.stage)return toast('Stage channels are audio only');return oldScr()};
+function stageCanShare(c){return !!c&&(S.servers.some(x=>x.id===c.vsid&&x.owner_id===S.uid)||(S.sid===c.vsid&&(can('manage_channels')||can('manage_messages')||can('kick'))))}
+togScr=function(){const c=S.call;if(c?.stage&&!c.scr&&!stageCanShare(c))return toast('Only Stage moderators and owners can share their screen');return oldScr()};
 sbPlay=function(i){if(S.call?.stage)return;return oldSound(i)};
 onSnd=function(p){if(S.call?.stage)return;return oldReceiveSound(p)};
 
@@ -151,11 +152,41 @@ callUI=function(){
  oldCallUI();
  const c=S.call;if(!c?.stage)return;
  const el=S.cpEl;if(el){
- el.querySelectorAll('.tile video').forEach(v=>{const id=v.closest('.tile')?.dataset.u;if(!stageSpeaker(c,id))v.muted=true});
- el.querySelectorAll('button[onclick="togCam()"],button[onclick="togScr()"],button[onclick="sbOpen()"]').forEach(b=>b.remove());
+ el.querySelectorAll('.tile video').forEach(v=>{const id=v.closest('.tile')?.dataset.u;if(!v.closest('.tile')?.classList.contains('scr')&&!stageSpeaker(c,id))v.muted=true});
+ el.querySelectorAll('button[onclick="togCam()"],button[onclick="sbOpen()"]').forEach(b=>b.remove());
+ el.querySelectorAll('button[onclick="togScr()"]').forEach(b=>{b.disabled=!c.scr&&!stageCanShare(c);});
  const mic=el.querySelector('button[onclick="togMute()"]');if(mic){mic.disabled=!stageSpeaker(c);if(mic.disabled)mic.title='Request to speak first'}
  }
  stageDraw(c);
 };
 const stageOriginalJoinRoom=joinRoom;
 joinRoom=async function(...args){if(S.cpEl)S.cpEl.style.display='';return stageOriginalJoinRoom(...args)};
+
+/* Personal saved messages and per-channel drafts, stored on this device. */
+function orbPersonal(k){return 'orbit:'+S.uid+':'+k}
+function orbSaved(){return LS(orbPersonal('saved'))||[]}
+function orbSaveMessage(id){
+ const m=S.msgs.find(x=>String(x.id)===String(id));if(!m)return;
+ const list=orbSaved(),has=list.some(x=>String(x.id)===String(id));
+ LS(orbPersonal('saved'),has?list.filter(x=>String(x.id)!==String(id)):[{id:m.id,cid:S.cid,sid:S.sid,author:dn(S.P[m.user_id]),text:(m.content||'(attachment)').slice(0,500),at:m.created_at},...list].slice(0,250));
+ toast(has?'Removed from saved messages':'Message saved');
+}
+function orbSavedOpen(){
+ const list=orbSaved();
+ modal('<div class=ov onclick="event.target==this&&closeM()"><div class=box style="width:min(560px,94vw)"><h2>Saved messages</h2><p class=mut>Private to this account on this device.</p><div class=sres>'+ (list.map((m,i)=>'<div class=sr><b>'+esc(m.author||'Unknown')+'</b><div class=tx>'+esc(m.text)+'</div><button class="btn ghost" onclick="orbSavedJump('+i+')">Jump to message</button> <button class="btn ghost" onclick="orbSavedRemove('+i+')">Remove</button></div>').join('')||'<p class=mut>Right-click a message to save it here.</p>')+'</div><button class="btn ghost" onclick="closeM()">Close</button></div></div>');
+}
+function orbSavedRemove(i){const list=orbSaved();list.splice(i,1);LS(orbPersonal('saved'),list);orbSavedOpen()}
+async function orbSavedJump(i){const m=orbSaved()[i];if(!m)return;closeM();if(S.sid!==m.sid)await go(m.sid);await opn(m.cid);if(S.cid===m.cid)await jumpTo(m.id);else toast('Channel unavailable')}
+const orbOldCtx=ctxMsg;
+ctxMsg=function(e,id){
+ if(e.target.closest('a,video,input,textarea'))return;
+ const orig=ctxMenu;
+ ctxMenu=function(ev,items){return orig(ev,[...items,{t:orbSaved().some(x=>String(x.id)===String(id))?'Remove saved message':'Save message',f:'orbSaveMessage('+JSON.stringify(id)+')'},{t:'View saved messages',f:'orbSavedOpen()'}])};
+ try{return orbOldCtx(e,id)}finally{ctxMenu=orig}
+};
+const orbOldInp=inp,orbOldRender=render,orbOldSend=send;
+function orbDraftKey(cid){return orbPersonal('draft:'+cid)}
+inp=function(el){if(S.uid&&S.cid)LS(orbDraftKey(S.cid),el.value);return orbOldInp(el)};
+render=function(){const result=orbOldRender();const el=$('#in');if(el&&S.uid&&S.cid&&!el.value){el.value=LS(orbDraftKey(S.cid))||'';el.style.height='auto';el.style.height=Math.min(el.scrollHeight,200)+'px'}
+ const rail=$('.rail');if(rail&&S.uid&&!$('#orb-saved-btn')){const b=document.createElement('button');b.id='orb-saved-btn';b.className='ri add';b.title='Saved messages';b.setAttribute('aria-label','Saved messages');b.textContent='★';b.onclick=orbSavedOpen;rail.append(b)}return result};
+send=async function(e){const cid=S.cid,el=$('#in'),before=el?.value;const result=await orbOldSend(e);if(cid&&before&&el&&!el.value)LS(orbDraftKey(cid),'');return result};
