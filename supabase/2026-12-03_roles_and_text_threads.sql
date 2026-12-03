@@ -117,7 +117,7 @@ begin
  if c.read_only and not public.has_perm(c.server_id,'manage_messages') then
    raise exception 'This channel is read only';
  end if;
- if not public.is_member(c.server_id) or not public.orbit_has_permission(c.server_id,'create_public_threads') then
+ if not public.is_member(c.server_id) or not (public.orbit_has_permission(c.server_id,'create_public_threads') or public.has_perm(c.server_id,'manage_messages')) then
    raise exception 'You cannot create threads here';
  end if;
  if nm='' or length(trim(coalesce(body,'')))=0 then raise exception 'Add a thread title and message'; end if;
