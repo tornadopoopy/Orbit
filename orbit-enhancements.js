@@ -14,7 +14,7 @@ const ORBIT_BADGES={
  event_host:{icon:'◈',label:'Event Host',description:'Organized Orbit events',color:'#f59eab'}
 };
 async function orbLoadBadges(ids){
- const verified=await sb.rpc('verified_server_owners',{ids:[...new Set(ids)]}); if(!verified.error)for(const row of verified.data||[])S.verifiedOwners.add(row.user_id);
+ try{const verified=await sb.rpc('verified_server_owners',{ids:[...new Set(ids)]}); if(!verified.error){ids.forEach(id=>S.verifiedOwners.delete(id));for(const row of verified.data||[])S.verifiedOwners.add(row.user_id);}else console.warn('Verified badge lookup:',verified.error.message)}catch(e){console.warn(e)}
  const todo=[...new Set(ids)].filter(id=>id&&!S.badgeLoaded.has(id));
  if(!todo.length)return;
  todo.forEach(id=>S.badgeLoaded.add(id));
@@ -30,7 +30,7 @@ function badgeH(u){
  const earned=[{icon:'🚀',label:'Orbit Member',description:'A member of Orbit',color:'#799dff'}];
  if(u.created_at&&Date.parse(u.created_at)<Date.parse('2026-12-03T00:00:00Z'))earned.push({icon:'✧',label:'Early Member',description:'Joined Orbit in its early days',color:'#e5bdff'});
  if(S.servers.some(x=>x.owner_id==u.id))earned.push({icon:'♛',label:'Server Owner',description:'Owns an Orbit server you belong to',color:'#ffd477'});
- if(S.verifiedOwners.has(u.id))earned.push({label:'Verified Server Owner',color:'#42d6a0'});
+ if(S.verifiedOwners.has(u.id)||S.servers.some(x=>x.owner_id===u.id&&x.verified===true))earned.push({label:'Verified Server Owner',color:'#42d6a0'});
  for(const k of (S.badgeMap[u.id]||[]))if(ORBIT_BADGES[k])earned.push(ORBIT_BADGES[k]);
  const paths={'Orbit Member':'M12 2c4 3 6 8 5 13H7C6 10 8 5 12 2z M7 12l-4 5 4-1 M17 12l4 5-4-1 M10 17h4l-2 5z','Early Member':'M12 2l10 10-10 10L2 12z','Server Owner':'M2 5l5 5 5-7 5 7 5-5-3 14H5z','Verified':'M12 2l3 3 4 1 1 4 2 2-2 3-1 4-4 1-3 2-3-2-4-1-1-4-2-3 2-2 1-4 4-1z','Orbit Staff':'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z','Bug Hunter':'M8 6l-2-3 2-1 3 4h2l3-4 2 1-2 3 3 4h3v2h-3v3h3v2h-4a6 6 0 0 1-12 0H2v-2h3v-3H2v-2h3z','Contributor':'M12 2l3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1z','Event Host':'M3 4h18v17H3z M7 2v5 M17 2v5'};
  const item=b=>'<span class="orb-badge" tabindex="0" style="--badge-color:'+b.color+'" data-tooltip="'+esc(b.label)+'" aria-label="'+esc(b.label)+'"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="'+(paths[b.label]||({'Verified Server Owner':'M2 4h20v16H2z','Orbit Founder':'M12 1l3 7 8 1-6 5 2 9-7-5-7 5 2-9-6-5 8-1z','Developer':'M8 4L0 12l8 8 2-2-6-6 6-6z M16 4l8 8-8 8-2-2 6-6-6-6z','Community Helper':'M12 21L2 11C-2 3 8 0 12 7c4-7 14-4 10 4z','Artist':'M12 2a10 10 0 1 0 0 20l2-4 5-2 3-5A10 10 0 0 0 12 2z','Translator':'M2 3h14v13H8l-6 5z M17 8h5v13h-5z'}[b.label])||paths.Contributor)+'"/>'+((b.label==='Verified'||b.label==='Verified Server Owner')?'<path d="m7 12 3 3 7-7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>':'')+'</svg></span>';
@@ -107,7 +107,7 @@ async function stageRefresh(c){
  const r=await sb.from('stage_members').select('user_id,speaker,requested').eq('channel_id',c.room);
  if(S.call!==c)return;
  c.stageRows=r.error?[]:r.data||[];
- if(!stageSpeaker(c)&&!S.muted){S.muted=true;oldAudio()}
+ if(!stageSpeaker(c)){S.muted=true;oldAudio()}
  stageDraw(c);callUI();
  }finally{c.stageBusy=false}
 }
@@ -135,23 +135,26 @@ togCam=function(){if(S.call?.stage)return toast('Stage channels are audio only')
 togScr=function(){if(S.call?.stage)return toast('Stage channels are audio only');return oldScr()};
 sbPlay=function(i){if(S.call?.stage)return;return oldSound(i)};
 onSnd=function(p){if(S.call?.stage)return;return oldReceiveSound(p)};
+
 vcMain=function(){
- const ch=chOf(S.vcv);if(ch?.kind!=='stage')return oldVCMain();
- const head='<div class=hd>'+kIc(ch)+' '+esc(ch.name)+'</div>';
- if(S.call?.room!==ch.id)return head+'<div class=vcjoin><h2>'+esc(ch.name)+'</h2><p class=mut>Join the stage to listen or request to speak.</p><button class=btn onclick="joinVC(\''+ch.id+'\')">Join Stage</button></div>';
- return head+'<div class=orb-stage id=orb-stage></div>';
+ const ch=chOf(S.vcv),html=oldVCMain();
+ if(ch?.kind!=='stage')return html;
+ return html.replace('Join Voice','Join Stage').replace('<div id=cps></div>','<div id=cps></div><div id=orb-stage class=orb-stage></div>');
 };
 function stageDraw(c){
  const el=$('#orb-stage');if(!el||S.vcv!==c.room)return;
  const ids=[...new Set([S.uid,...Object.keys(c.ch.presenceState())])],rows=ids.map(id=>c.stageRows?.find(x=>x.user_id===id)||{user_id:id}),me=rows.find(x=>x.user_id===S.uid),mod=S.sid===c.vsid&&can('manage_channels');
- const card=x=>'<div class=orb-stage-person>'+av(S.P[x.user_id],48)+'<b>'+esc(dn(S.P[x.user_id])||'Member')+'</b><small class=mut>'+(x.speaker?'Speaker':x.requested?'✋ Wants to speak':'Audience')+'</small>'+(mod&&x.user_id!==S.uid?'<button class="btn ghost" onclick="stageAction(\''+(x.speaker?'demote':'promote')+'\',\''+x.user_id+'\')">'+(x.speaker?'Move to audience':'Invite to speak')+'</button>':'')+'</div>';
- el.innerHTML='<h2>Speakers</h2><div class=orb-stage-grid>'+ (rows.filter(x=>x.speaker).map(card).join('')||'<p class=mut>No speakers yet</p>')+'</div><h2>Audience — '+rows.filter(x=>!x.speaker).length+'</h2><div class=orb-stage-grid>'+rows.filter(x=>!x.speaker).map(card).join('')+'</div><div class=orb-stage-controls>'+(me?.speaker?'<button class=btn onclick="togMute()">'+(S.muted?'Unmute':'Mute')+'</button><button class="btn ghost" onclick="stageAction(\'audience\')">Move to audience</button>':'<button class=btn onclick="stageAction(\''+(me?.requested?'cancel':'request')+'\')">'+(me?.requested?'Cancel request':'✋ Request to speak')+'</button>')+'<button class="btn red" onclick="endCall()">Leave Stage</button></div>';
+ const card=x=>'<div class=orb-stage-person>'+av(S.P[x.user_id],32)+'<b>'+esc(dn(S.P[x.user_id])||'Member')+'</b><small class=mut>'+(x.speaker?'Speaker':x.requested?'✋ Wants to speak':'Audience')+'</small>'+(mod&&x.user_id!==S.uid?'<button class="btn ghost" onclick="stageAction(\''+(x.speaker?'demote':'promote')+'\',\''+x.user_id+'\')">'+(x.speaker?'Move to audience':'Allow to speak')+'</button>':'')+'</div>';
+ el.innerHTML='<div class=orb-stage-controls>'+(me?.speaker?'<button class="btn ghost" onclick="stageAction(\'audience\')">Move to audience</button>':'<button class=btn onclick="stageAction(\''+(me?.requested?'cancel':'request')+'\')">'+(me?.requested?'Cancel request':'✋ Request to speak')+'</button>')+'</div><h2>Speakers</h2><div class=orb-stage-grid>'+rows.filter(x=>x.speaker).map(card).join('')+'</div><h2>Audience</h2><div class=orb-stage-grid>'+rows.filter(x=>!x.speaker).map(card).join('')+'</div>';
 };
 callUI=function(){
  oldCallUI();
  const c=S.call;if(!c?.stage)return;
- // Keep the existing audio elements attached, but silence all non-speakers on the receiving side.
- const el=S.cpEl;if(el){el.style.display='none';if(!el.isConnected)document.body.append(el);el.querySelectorAll('.tile video').forEach(v=>{const id=v.closest('.tile')?.dataset.u;v.muted=id===S.uid||S.deaf||!stageSpeaker(c,id)||!!c.ch.presenceState()[id]?.at(-1)?.mu})}
+ const el=S.cpEl;if(el){
+ el.querySelectorAll('.tile video').forEach(v=>{const id=v.closest('.tile')?.dataset.u;if(!stageSpeaker(c,id))v.muted=true});
+ el.querySelectorAll('button[onclick="togCam()"],button[onclick="togScr()"],button[onclick="sbOpen()"]').forEach(b=>b.remove());
+ const mic=el.querySelector('button[onclick="togMute()"]');if(mic){mic.disabled=!stageSpeaker(c);if(mic.disabled)mic.title='Request to speak first'}
+ }
  stageDraw(c);
 };
 const stageOriginalJoinRoom=joinRoom;
