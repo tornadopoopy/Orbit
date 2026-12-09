@@ -73,15 +73,16 @@ begin
    raise exception 'Avatar must be an HTTPS URL under 500 characters' using errcode='22023';
  end if;
 
+ perform set_config('orbit.webhook_delivery',h.id::text,true);
  -- Create a message under the creator's FK id while the database marks it
  -- as an application message. Existing message insert triggers still execute.
- -- Auth context is service_role, so enforce_channel_rules/automod must not
- -- mistakenly apply owner's role exemptions. Explicit checks above enforce
- -- a stricter policy for webhooks.
+ -- Auth context is service_role, so explicit validations above enforce
+ -- a stricter policy before the existing insert triggers execute.
  insert into public.messages(channel_id,user_id,content,orbit_webhook_id,orbit_webhook_name,orbit_webhook_avatar)
  values(h.channel_id,h.owner_id,msg,h.id,h.name,avatar)
  returning id into mid;
  update public.orbit_webhooks set last_sent=now() where id=h.id;
+ perform set_config('orbit.webhook_delivery','',true);
  return mid;
 end $$;
 
@@ -92,7 +93,7 @@ grant execute on function public.orbit_webhook_deliver(uuid,text,text,text) to s
 create or replace function public.orbit_webhook_guard()
 returns trigger language plpgsql set search_path=public as $$
 begin
- if auth.role()<>'service_role' then
+ if auth.role()<>'service_role' or coalesce(current_setting('orbit.webhook_delivery',true),'')='' then
    if tg_op='INSERT' and (new.orbit_webhook_id is not null or
                         new.orbit_webhook_name is not null or new.orbit_webhook_avatar is not null)
    then raise exception 'Webhook messages are server-only' using errcode='42501'; end if;
