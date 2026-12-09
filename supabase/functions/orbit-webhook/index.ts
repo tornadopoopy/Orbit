@@ -18,7 +18,11 @@ Deno.serve(async(req)=>{
  const secret=req.headers.get('x-orbit-webhook-token')||'';
  if(!id||!UUID.test(id)||!TOKEN.test(secret))return json(401,{error:'Invalid webhook credentials'});
  let payload:unknown;
- try{payload=await req.json()}catch{return json(400,{error:'Invalid JSON'})}
+ try{
+  const raw=await req.text();
+  if(new TextEncoder().encode(raw).length>16_384)return json(413,{error:'Payload too large'});
+  payload=JSON.parse(raw);
+ }catch{return json(400,{error:'Invalid JSON'})}
  if(!payload||typeof payload!=='object'||Array.isArray(payload))return json(400,{error:'JSON object required'});
  const {content,avatar_url}=payload as Record<string,unknown>;
  if(typeof content!=='string'||!content.trim()||content.length>2000)return json(400,{error:'content must be 1-2000 characters'});
