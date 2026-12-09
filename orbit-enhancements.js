@@ -236,9 +236,30 @@ async function orbBotDelete(id){if(!confirm('Delete this bot and its installatio
 function orbBotInstall(id){modal('<div class=ov onclick="event.target==this&&closeM()"><div class=box><h2>Install Orbit Bot</h2><label>Server<select id=ob-server>'+S.servers.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</select></label><button class=btn onclick="orbBotInstallSave(\''+id+'\')">Install</button><button class="btn ghost" onclick="orbBots()">Back</button></div></div>')}
 async function orbBotInstallSave(id){const sid=$('#ob-server').value;const r=await sb.from('orbit_bot_installs').insert({bot_id:id,server_id:sid});if(r.error)return toast(r.error.message);toast('Bot installed');settings('orb-bots')}
 async function orbBotList(){const r=await sb.rpc('orbit_bot_commands',{sid:S.sid});if(r.error)return toast(r.error.message);modal('<div class=ov onclick="event.target==this&&closeM()"><div class=box><h2>Installed bot commands</h2><p class=mut>Command previews only; automated chat delivery is not enabled.</p><div class=sres>'+r.data.map(b=>'<div class=sr><b>'+esc(b.name)+' · /'+esc(b.command)+'</b><p>'+esc(b.response)+'</p></div>').join('')+'</div><button class="btn ghost" onclick="closeM()">Close</button></div></div>')}
-async function orbHooks(){if(!can('manage_server'))return;modal('<div class=ov onclick="event.target==this&&closeM()"><div class=box><h2>Webhooks</h2><p class=mut>Manage webhook credentials. External delivery is not enabled yet.</p><label>Name<input id=oh-name maxlength=40></label><label>Channel<select id=oh-channel>'+S.chans.filter(c=>c.kind==='text'&&!c.read_only).map(c=>'<option value="'+esc(c.id)+'"># '+esc(c.name)+'</option>').join('')+'</select></label><button class=btn onclick="orbHookCreate()">Create webhook</button><div id=oh-list class=sres>Loading…</div><button class="btn ghost" onclick="closeM()">Close</button></div></div>');const r=await sb.from('orbit_webhooks').select('id,name,channel_id').eq('server_id',S.sid);const el=$('#oh-list');if(!el)return;el.innerHTML=r.error?esc(r.error.message):r.data.map(h=>'<div class=sr>'+esc(h.name)+' <button class="btn ghost" onclick="orbHookDelete(\''+h.id+'\')">Delete</button></div>').join('')}
-async function orbHookCreate(){const label=$('#oh-name').value.trim(),cid=$('#oh-channel').value;if(!label||!cid)return toast('Choose a name and channel');const secret=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');const r=await sb.rpc('orbit_hook_create',{cid,label,secret});if(r.error)return toast(r.error.message);modal('<div class=ov><div class=box><h2>Webhook credential</h2><p>Store this secret securely. It is shown once. Delivery is not enabled yet.</p><label>ID<input readonly value="'+esc(r.data)+'"></label><label>Secret<input readonly value="'+secret+'"></label><button class=btn onclick="orbHooks()">Done</button></div></div>')}
-async function orbHookDelete(id){if(!confirm('Delete this webhook?'))return;const r=await sb.from('orbit_webhooks').delete().eq('id',id);if(r.error)return toast(r.error.message);srvSet('orb-hooks')}
+// Webhook URLs are for server-to-server requests. Tokens are shown only once.
+const ORBIT_WEBHOOK_BASE='https://jsjlffmpirdgrxdfwsso.supabase.co/functions/v1/orbit-webhook/';
+async function orbHookCopy(id){const value=$('#'+id)?.value;if(!value)return;try{await navigator.clipboard.writeText(value);toast('Copied to clipboard')}catch(e){toast('Select and copy the text instead')}}
+async function orbHooks(){
+ if(!can('manage_server'))return;
+ modal('<div class=ov onclick="event.target==this&&closeM()"><div class=box><h2>Webhooks</h2><p class=mut>Send messages to Orbit using a private webhook token. Treat every token like a password.</p><label>Name<input id=oh-name maxlength=40 placeholder="Updates"></label><label>Channel<select id=oh-channel>'+S.chans.filter(c=>c.kind==='text'&&!c.read_only&&!c.orbit_private).map(c=>'<option value="'+esc(c.id)+'"># '+esc(c.name)+'</option>').join('')+'</select></label><button class=btn onclick="orbHookCreate()">Create webhook</button><div id=oh-list class=sres>Loading…</div><button class="btn ghost" onclick="closeM()">Close</button></div></div>');
+ const r=await sb.from('orbit_webhooks').select('id,name,channel_id,last_sent').eq('server_id',S.sid);
+ const el=$('#oh-list');if(!el)return;el.innerHTML=r.error?esc(r.error.message):(r.data||[]).map(h=>'<div class=sr><b>'+esc(h.name)+'</b> <small class=mut>#'+esc(S.chans.find(c=>c.id===h.channel_id)?.name||'unknown')+'</small><div class=mut style="font-size:12px;overflow-wrap:anywhere">'+esc(ORBIT_WEBHOOK_BASE+h.id)+'</div><button class="btn ghost" onclick="orbHookCopyExisting(\''+h.id+'\')">Copy URL</button> <button class="btn ghost" onclick="orbHookDelete(\''+h.id+'\')">Delete</button></div>').join('')||'<p class=mut>No webhooks yet.</p>';
+}
+async function orbHookCopyExisting(id){try{await navigator.clipboard.writeText(ORBIT_WEBHOOK_BASE+id);toast('Webhook URL copied — you also need its private token')}catch(e){toast('Could not copy URL')}}
+async function orbHookCreate(){
+ const label=$('#oh-name')?.value.trim(),cid=$('#oh-channel')?.value;
+ if(!label||!cid)return toast('Choose a name and channel');
+ const secret=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+ const r=await sb.rpc('orbit_hook_create',{cid,label,secret});
+ if(r.error)return toast(r.error.message);
+ const url=ORBIT_WEBHOOK_BASE+r.data;
+ modal('<div class=ov><div class=box><h2>Webhook created</h2><p class=mut>Copy the URL and token now. Your token is shown only once; deleting the webhook revokes it immediately.</p><label>Webhook URL<input id=oh-url readonly value="'+esc(url)+'"></label><button class="btn ghost" onclick="orbHookCopy(\'oh-url\')">Copy URL</button><label>Private token<input id=oh-token readonly value="'+esc(secret)+'"></label><button class="btn ghost" onclick="orbHookCopy(\'oh-token\')">Copy token</button><p class=mut style="font-size:12px">POST JSON {"content":"Hello!"} to this URL with an x-orbit-webhook-token header. The Supabase function must be deployed first.</p><button class=btn onclick="orbHooks()">Done</button></div></div>');
+}
+async function orbHookDelete(id){
+ if(!confirm('Delete this webhook? Its token will stop working immediately.'))return;
+ const r=await sb.from('orbit_webhooks').delete().eq('id',id);
+ if(r.error)return toast(r.error.message);orbHooks();
+}
 const orbIntegrationRender=render;
 render=function(){return orbIntegrationRender()};
 
